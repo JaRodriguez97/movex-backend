@@ -1,0 +1,540 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  CLIENT
+  DRIVER
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  BLOCKED
+}
+
+enum DriverStatus {
+  OFFLINE
+  AVAILABLE
+  BUSY
+  SUSPENDED
+}
+
+enum VehicleType {
+  MOTORCYCLE
+  CAR
+  VAN
+  BICYCLE
+  TRUCK
+  TAXI
+}
+
+enum ServiceType {
+  DELIVERY
+  TRANSPORT
+}
+
+enum ServiceStatus {
+  PENDING
+  SEARCHING_DRIVER
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+}
+
+enum WalletTransactionType {
+  RECHARGE
+  COMMISSION_DISCOUNT
+  MANUAL_ADJUSTMENT
+}
+
+enum RechargeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AddressType {
+  HOME
+  WORK
+  FAVORITE
+  OTHER
+}
+
+enum NotificationType {
+  SYSTEM
+  SERVICE
+  RECHARGE
+  SUPPORT
+}
+
+enum NotificationChannel {
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  READ
+  FAILED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SupportMessageSenderType {
+  USER
+  ADMIN
+  SYSTEM
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum DeviceStatus {
+  ACTIVE
+  LOGGED_OUT
+  BLOCKED
+}
+
+enum LocationTrackingType {
+  DRIVER_ONLINE
+  DRIVER_SERVICE
+  CUSTOMER_SERVICE
+}
+
+enum DriverDocumentType {
+  ID_DOCUMENT
+  DRIVER_LICENSE
+  VEHICLE_CARD
+  SOAT
+  TECHNICAL_REVIEW
+  PROFILE_PHOTO
+  BICYCLE_SERIAL
+  TAXI_LICENSE
+}
+
+enum DriverDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id              String                 @id @default(uuid()) @db.Uuid
+  role            UserRole?
+  status          UserStatus?
+  firstName       String?                @map("first_name")
+  lastName        String?                @map("last_name")
+  email           String?                @unique
+  phone           String?                @unique
+  passwordHash    String?                @map("password_hash")
+  profilePhotoUrl String?                @map("profile_photo_url")
+  lastLoginAt     DateTime?              @map("last_login_at")
+  createdAt       DateTime?              @default(now()) @map("created_at")
+  updatedAt       DateTime?              @updatedAt @map("updated_at")
+  driverProfile   DriverProfile?
+  addresses       UserAddress[]
+  servicesAsCustomer Service[]           @relation("CustomerServices")
+  servicesAsDriver   Service[]           @relation("DriverServices")
+  changedStatusHistory ServiceStatusHistory[] @relation("ChangedByUser")
+  walletTransactionsCreated WalletTransaction[] @relation("CreatedByUser")
+  reviewedRecharges   DriverRecharge[]    @relation("ReviewedByUser")
+  locationHistory     ServiceLocationHistory[]
+  devices             UserDevice[]
+  notifications       Notification[]
+  supportTickets      SupportTicket[]     @relation("UserTickets")
+  assignedTickets     SupportTicket[]     @relation("AssignedAdminTickets")
+  supportMessages     SupportMessage[]
+  ratingsGiven        ServiceRating[]     @relation("RatingsFrom")
+  ratingsReceived     ServiceRating[]     @relation("RatingsTo")
+  reviewedDocuments   DriverDocument[]    @relation("ReviewedByUser")
+  resetTokens         PasswordResetToken[]
+  approvedDrivers     DriverProfile[]     @relation("ApprovedDrivers")
+  rejectedDrivers     DriverProfile[]     @relation("RejectedDrivers")
+  suspendedDrivers    DriverProfile[]     @relation("SuspendedDrivers")
+
+  @@map("users")
+}
+
+model DriverProfile {
+  id             String             @id @default(uuid()) @db.Uuid
+  userId         String             @unique @map("user_id") @db.Uuid
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         DriverStatus?
+  serviceType    ServiceType?       @map("service_type")
+  vehicleType    VehicleType?       @map("vehicle_type")
+  documentNumber String?            @map("document_number")
+  licenseNumber  String?            @map("license_number")
+  isVerified     Boolean?           @map("is_verified")
+  currentLat     Decimal?           @map("current_lat") @db.Decimal
+  currentLng     Decimal?           @map("current_lng") @db.Decimal
+  createdAt      DateTime?          @default(now()) @map("created_at")
+  updatedAt      DateTime?          @updatedAt @map("updated_at")
+  approvedAt         DateTime?      @map("approved_at")
+  approvedByAdminId  String?        @map("approved_by_admin_id") @db.Uuid
+  approvedByUser     User?          @relation("ApprovedDrivers", fields: [approvedByAdminId], references: [id])
+  rejectedAt         DateTime?      @map("rejected_at")
+  rejectedByAdminId  String?        @map("rejected_by_admin_id") @db.Uuid
+  rejectedByUser     User?          @relation("RejectedDrivers", fields: [rejectedByAdminId], references: [id])
+  rejectionReason    String?        @map("rejection_reason") @db.Text
+  suspendedAt        DateTime?      @map("suspended_at")
+  suspendedByAdminId String?        @map("suspended_by_admin_id") @db.Uuid
+  suspendedByUser    User?          @relation("SuspendedDrivers", fields: [suspendedByAdminId], references: [id])
+  adminObservations  String?        @map("admin_observations") @db.Text
+  vehicles       Vehicle[]
+  wallet         DriverWallet?
+  recharges      DriverRecharge[]
+  commissions    ServiceCommission[]
+  documents      DriverDocument[]
+
+  @@map("driver_profiles")
+}
+
+model Vehicle {
+  id              String         @id @default(uuid()) @db.Uuid
+  driverProfileId String?        @map("driver_profile_id") @db.Uuid
+  driverProfile   DriverProfile? @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  vehicleType     VehicleType?   @map("vehicle_type")
+  brand           String?
+  model           String?
+  plate           String?
+  color           String?
+  isActive        Boolean?       @map("is_active")
+  createdAt       DateTime?      @default(now()) @map("created_at")
+  updatedAt       DateTime?      @updatedAt @map("updated_at")
+
+  @@map("vehicles")
+}
+
+model UserAddress {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String?      @map("user_id") @db.Uuid
+  user            User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type            AddressType?
+  alias           String?
+  addressLine     String?      @map("address_line")
+  latitude        Decimal?     @db.Decimal
+  longitude       Decimal?     @db.Decimal
+  additionalNotes String?      @map("additional_notes") @db.Text
+  isDefault       Boolean?     @map("is_default")
+  createdAt       DateTime?    @default(now()) @map("created_at")
+  updatedAt       DateTime?    @updatedAt @map("updated_at")
+
+  @@map("user_addresses")
+}
+
+model Service {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  customerId         String?                 @map("customer_id") @db.Uuid
+  customer           User?                   @relation("CustomerServices", fields: [customerId], references: [id], onDelete: Cascade)
+  driverId           String?                 @map("driver_id") @db.Uuid
+  driver             User?                   @relation("DriverServices", fields: [driverId], references: [id], onDelete: Cascade)
+  serviceType        ServiceType?            @map("service_type")
+  status             ServiceStatus?
+  pickupAddress      String?                 @map("pickup_address")
+  pickupLat          Decimal?                @map("pickup_lat") @db.Decimal
+  pickupLng          Decimal?                @map("pickup_lng") @db.Decimal
+  destinationAddress String?                 @map("destination_address")
+  destinationLat     Decimal?                @map("destination_lat") @db.Decimal
+  destinationLng     Decimal?                @map("destination_lng") @db.Decimal
+  referenceNotes     String?                 @map("reference_notes") @db.Text
+  estimatedPrice     Decimal?                @map("estimated_price") @db.Decimal
+  finalPrice         Decimal?                @map("final_price") @db.Decimal
+  paymentMethod      PaymentMethod?          @map("payment_method")
+  acceptedAt         DateTime?               @map("accepted_at")
+  startedAt          DateTime?               @map("started_at")
+  completedAt        DateTime?               @map("completed_at")
+  cancelledAt        DateTime?               @map("cancelled_at")
+  createdAt          DateTime?               @default(now()) @map("created_at")
+  updatedAt          DateTime?               @updatedAt @map("updated_at")
+  statusHistory      ServiceStatusHistory[]
+  commissions        ServiceCommission[]
+  locationHistory    ServiceLocationHistory[]
+  supportTickets     SupportTicket[]
+  ratings            ServiceRating[]
+  walletTransactions WalletTransaction[]
+
+  @@map("services")
+}
+
+model ServiceStatusHistory {
+  id               String         @id @default(uuid()) @db.Uuid
+  serviceId        String?        @map("service_id") @db.Uuid
+  service          Service?       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  previousStatus   ServiceStatus? @map("previous_status")
+  newStatus        ServiceStatus? @map("new_status")
+  changedByUserId  String?        @map("changed_by_user_id") @db.Uuid
+  changedByUser    User?          @relation("ChangedByUser", fields: [changedByUserId], references: [id], onDelete: Cascade)
+  notes            String?        @db.Text
+  createdAt        DateTime?      @default(now()) @map("created_at")
+
+  @@map("service_status_history")
+}
+
+model DriverWallet {
+  id              String         @id @default(uuid()) @db.Uuid
+  driverProfileId String?        @unique @map("driver_profile_id") @db.Uuid
+  driverProfile   DriverProfile? @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  balance         Decimal?       @db.Decimal
+  createdAt       DateTime?      @default(now()) @map("created_at")
+  updatedAt       DateTime?      @updatedAt @map("updated_at")
+  transactions    WalletTransaction[]
+
+  @@map("driver_wallets")
+}
+
+model WalletTransaction {
+  id              String                 @id @default(uuid()) @db.Uuid
+  walletId        String?                @map("wallet_id") @db.Uuid
+  wallet          DriverWallet?          @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type            WalletTransactionType?
+  amount          Decimal?               @db.Decimal
+  previousBalance Decimal?               @map("previous_balance") @db.Decimal
+  newBalance      Decimal?               @map("new_balance") @db.Decimal
+  description     String?                @db.Text
+  createdByUserId String?                @map("created_by_user_id") @db.Uuid
+  createdByUser   User?                  @relation("CreatedByUser", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  serviceId       String?                @map("service_id") @db.Uuid
+  service         Service?               @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  createdAt       DateTime?              @default(now()) @map("created_at")
+
+  @@map("wallet_transactions")
+}
+
+model DriverRecharge {
+  id                String          @id @default(uuid()) @db.Uuid
+  driverProfileId   String?         @map("driver_profile_id") @db.Uuid
+  driverProfile     DriverProfile?  @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  amount            Decimal?        @db.Decimal
+  paymentReference  String?         @map("payment_reference")
+  receiptFileUrl    String?         @map("receipt_file_url")
+  status            RechargeStatus?
+  adminNotes        String?         @map("admin_notes") @db.Text
+  reviewedByUserId  String?         @map("reviewed_by_user_id") @db.Uuid
+  reviewedByUser    User?           @relation("ReviewedByUser", fields: [reviewedByUserId], references: [id], onDelete: Cascade)
+  reviewedAt        DateTime?       @map("reviewed_at")
+  createdAt         DateTime?       @default(now()) @map("created_at")
+  updatedAt         DateTime?       @updatedAt @map("updated_at")
+  
+  paymentMethodId   String?                 @map("payment_method_id") @db.Uuid
+  paymentMethod     RechargePaymentMethod?  @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  transferDate      DateTime?               @map("transfer_date")
+  driverNotes       String?                 @map("driver_notes") @db.Text
+
+  @@map("driver_recharges")
+}
+
+model RechargePaymentMethod {
+  id                   String           @id @default(uuid()) @db.Uuid
+  name                 String
+  entity               String
+  accountNumber        String           @map("account_number")
+  accountType          String           @map("account_type")
+  holderName           String           @map("holder_name")
+  holderDocumentType   String?          @map("holder_document_type")
+  holderDocumentNumber String?          @map("holder_document_number")
+  instructions         String?          @db.Text
+  isActive             Boolean          @default(true) @map("is_active")
+  createdAt            DateTime?        @default(now()) @map("created_at")
+  updatedAt            DateTime?        @updatedAt @map("updated_at")
+  recharges            DriverRecharge[]
+
+  @@map("payment_methods")
+}
+
+model ServiceCommission {
+  id              String         @id @default(uuid()) @db.Uuid
+  serviceId       String?        @map("service_id") @db.Uuid
+  service         Service?       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  driverProfileId String?        @map("driver_profile_id") @db.Uuid
+  driverProfile   DriverProfile? @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  commissionAmount Decimal?      @map("commission_amount") @db.Decimal
+  isDiscounted    Boolean?       @map("is_discounted")
+  discountedAt    DateTime?      @map("discounted_at")
+  createdAt       DateTime?      @default(now()) @map("created_at")
+
+  @@map("service_commissions")
+}
+
+model ServiceLocationHistory {
+  id           String                @id @default(uuid()) @db.Uuid
+  serviceId    String?               @map("service_id") @db.Uuid
+  service      Service?              @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  userId       String?               @map("user_id") @db.Uuid
+  user         User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trackingType LocationTrackingType? @map("tracking_type")
+  latitude     Decimal?              @db.Decimal
+  longitude    Decimal?              @db.Decimal
+  accuracy     Decimal?              @db.Decimal
+  speed        Decimal?              @db.Decimal
+  heading      Decimal?              @db.Decimal
+  recordedAt   DateTime?             @map("recorded_at")
+
+  @@map("service_location_history")
+}
+
+model UserDevice {
+  id            String          @id @default(uuid()) @db.Uuid
+  userId        String?         @map("user_id") @db.Uuid
+  user          User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform      DevicePlatform?
+  status        DeviceStatus?
+  deviceName    String?         @map("device_name")
+  deviceModel   String?         @map("device_model")
+  appVersion    String?         @map("app_version")
+  osVersion     String?         @map("os_version")
+  firebaseToken String?         @map("firebase_token")
+  ipAddress     String?         @map("ip_address")
+  lastSeenAt    DateTime?       @map("last_seen_at")
+  createdAt     DateTime?       @default(now()) @map("created_at")
+  updatedAt     DateTime?       @updatedAt @map("updated_at")
+
+  @@map("user_devices")
+}
+
+model Notification {
+  id         String                @id @default(uuid()) @db.Uuid
+  userId     String?               @map("user_id") @db.Uuid
+  user       User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType?
+  channel    NotificationChannel?
+  status     NotificationStatus?
+  title      String?
+  body       String?               @db.Text
+  data       Json?
+  sentAt     DateTime?             @map("sent_at")
+  readAt     DateTime?             @map("read_at")
+  createdAt  DateTime?             @default(now()) @map("created_at")
+
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          String?                @map("user_id") @db.Uuid
+  user            User?                  @relation("UserTickets", fields: [userId], references: [id], onDelete: Cascade)
+  serviceId       String?                @map("service_id") @db.Uuid
+  service         Service?               @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  status          SupportTicketStatus?
+  priority        SupportTicketPriority?
+  subject         String?
+  description     String?                @db.Text
+  assignedAdminId String?                @map("assigned_admin_id") @db.Uuid
+  assignedAdmin   User?                  @relation("AssignedAdminTickets", fields: [assignedAdminId], references: [id], onDelete: Cascade)
+  resolvedAt      DateTime?              @map("resolved_at")
+  createdAt       DateTime?              @default(now()) @map("created_at")
+  updatedAt       DateTime?              @updatedAt @map("updated_at")
+  messages        SupportMessage[]
+
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id           String                    @id @default(uuid()) @db.Uuid
+  ticketId     String?                   @map("ticket_id") @db.Uuid
+  ticket       SupportTicket?            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderUserId String?                   @map("sender_user_id") @db.Uuid
+  senderUser   User?                     @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+  senderType   SupportMessageSenderType? @map("sender_type")
+  message      String?                   @db.Text
+  createdAt    DateTime?                 @default(now()) @map("created_at")
+
+  @@map("support_messages")
+}
+
+model ServiceRating {
+  id         String    @id @default(uuid()) @db.Uuid
+  serviceId  String?   @map("service_id") @db.Uuid
+  service    Service?  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  fromUserId String?   @map("from_user_id") @db.Uuid
+  fromUser   User?     @relation("RatingsFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId   String?   @map("to_user_id") @db.Uuid
+  toUser     User?     @relation("RatingsTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  rating     Int?
+  comment    String?   @db.Text
+  createdAt  DateTime? @default(now()) @map("created_at")
+
+  @@map("service_ratings")
+}
+
+model DriverDocument {
+  id              String                @id @default(uuid()) @db.Uuid
+  driverProfileId String?               @map("driver_profile_id") @db.Uuid
+  driverProfile   DriverProfile?        @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+  type            DriverDocumentType?
+  fileUrl         String?               @map("file_url")
+  status          DriverDocumentStatus?
+  rejectionReason String?               @map("rejection_reason") @db.Text
+  reviewedByUserId String?              @map("reviewed_by_user_id") @db.Uuid
+  reviewedByUser  User?                 @relation("ReviewedByUser", fields: [reviewedByUserId], references: [id], onDelete: Cascade)
+  reviewedAt      DateTime?             @map("reviewed_at")
+  createdAt       DateTime?             @default(now()) @map("created_at")
+  updatedAt       DateTime?             @updatedAt @map("updated_at")
+
+  @@map("driver_documents")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String    @unique
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@map("password_reset_tokens")
+}
+
+model VehicleTypeCatalog {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  code        VehicleType @unique
+  description String      @default("")
+  icon        String      @default("directions_car")
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@map("vehicle_types")
+}
+
+model ServiceTypeCatalog {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  code        ServiceType @unique
+  description String      @default("")
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@map("service_types")
+}

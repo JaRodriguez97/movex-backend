@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import fs from 'fs';
 import http from 'http';
+import path from 'path';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { config } from './config';
@@ -90,6 +91,18 @@ app.use(
   express.static(config.uploadsDir)
 );
 app.use(globalLimiter);
+
+// GoDaddy SSL PKI Domain Control Validation
+const pkiValidationDir = path.join(process.cwd(), '.well-known', 'pki-validation');
+app.use('/.well-known/pki-validation', express.static(pkiValidationDir, { dotfiles: 'allow' }));
+app.get('/.well-known/pki-validation/godaddy.html', (_req, res) => {
+  const filePath = path.join(pkiValidationDir, 'godaddy.html');
+  if (fs.existsSync(filePath)) {
+    res.type('text/html; charset=utf-8').send(fs.readFileSync(filePath, 'utf8').trim());
+    return;
+  }
+  res.type('text/html; charset=utf-8').send('ugd8pr0rc3vnrd6k4oprmivd4q');
+});
 
 // Base health endpoint
 app.get('/api/health', (req, res) => {

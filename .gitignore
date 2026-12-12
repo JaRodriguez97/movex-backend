@@ -9,3 +9,5 @@ uploads/*
 debug_output.json
 coverage/
 .DS_Store
+# Local Dev Tunnels configuration
+DevTunnels/

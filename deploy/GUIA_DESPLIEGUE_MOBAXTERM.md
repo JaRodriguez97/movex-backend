@@ -2,7 +2,6 @@
 
 Esta guía cubre paso a paso el despliegue de **MOVEX Backend** en un VPS limpio con **Ubuntu 22.04 LTS** usando **MobaXterm** desde Windows, exponiendo la API inicialmente por **HTTP en el puerto `80` usando la IP del VPS** (sin requerir dominio ni Certbot al inicio) y manteniendo el servicio de Node.js en el puerto interno **`3000`** (`127.0.0.1:3000`).
 
----
 
 ## Arquitectura en el VPS
 
